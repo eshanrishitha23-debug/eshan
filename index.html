@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Waypoint — Fleet Operations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #0E1217; }
+  body { font-family: 'Inter', sans-serif; min-height: 100vh; display: flex; align-items: flex-start; justify-content: center; padding: 24px 16px; }
+
+  .fleet-root {
+    --bg: #161B22;
+    --panel: #1F2733;
+    --panel-alt: #26303D;
+    --border: #2E3946;
+    --text: #EDF1F5;
+    --muted: #8C99A8;
+    --amber: #F5A623;
+    --teal: #2DD9C0;
+    --red: #F0554A;
+    font-family: 'Inter', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 760px;
+    width: 100%;
+    max-width: 1180px;
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    box-shadow: 0 1px 0 var(--border) inset, 0 20px 60px rgba(0,0,0,0.4);
+  }
+  .fleet-root * { box-sizing: border-box; }
+  .fleet-display { font-family: 'Oswald', sans-serif; letter-spacing: 0.02em; text-transform: uppercase; }
+  .fleet-mono { font-family: 'IBM Plex Mono', monospace; }
+
+  .fleet-route {
+    background-image: repeating-linear-gradient(90deg, var(--border) 0 10px, transparent 10px 20px);
+    height: 1px;
+    width: 100%;
+  }
+
+  .fleet-sidebar {
+    width: 220px;
+    flex-shrink: 0;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 20px 0;
+  }
+  .fleet-brand { padding: 0 20px 18px 20px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+  .fleet-brand-mark { display: flex; align-items: center; gap: 8px; color: var(--amber); }
+  .fleet-nav-btn {
+    display: flex; align-items: center; gap: 10px; padding: 10px 20px;
+    color: var(--muted); background: transparent; border: none; border-left: 3px solid transparent;
+    cursor: pointer; font-size: 13.5px; font-family: 'Inter', sans-serif; font-weight: 500;
+    text-align: left; width: 100%; transition: background 0.15s, color 0.15s;
+  }
+  .fleet-nav-btn:hover { background: var(--panel-alt); color: var(--text); }
+  .fleet-nav-btn.active { color: var(--text); background: var(--panel-alt); border-left-color: var(--amber); }
+  .fleet-main { flex: 1; min-width: 0; padding: 26px 30px 34px 30px; overflow-y: auto; max-height: 90vh; }
+  .fleet-page-title { font-size: 26px; font-weight: 600; margin: 0 0 4px 0; }
+  .fleet-page-sub { color: var(--muted); font-size: 13px; margin: 0 0 20px 0; }
+  .fleet-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+  .fleet-grid { display: grid; gap: 14px; }
+  .fleet-btn {
+    display: inline-flex; align-items: center; gap: 6px; background: var(--amber); color: #17130A;
+    border: none; border-radius: 7px; padding: 8px 14px; font-weight: 600; font-size: 13px;
+    cursor: pointer; font-family: 'Inter', sans-serif;
+  }
+  .fleet-btn:hover { filter: brightness(1.08); }
+  .fleet-btn.secondary { background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); }
+  .fleet-btn.danger { background: var(--red); color: #FFF; }
+  .fleet-tag {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 20px;
+    font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em;
+  }
+  .fleet-tag.active, .fleet-tag.done, .fleet-tag.on-duty { background: rgba(45,217,192,0.15); color: var(--teal); }
+  .fleet-tag.idle, .fleet-tag.upcoming, .fleet-tag.off-duty { background: rgba(140,153,168,0.15); color: var(--muted); }
+  .fleet-tag.shop, .fleet-tag.overdue, .fleet-tag.critical, .fleet-tag.high { background: rgba(240,85,74,0.15); color: var(--red); }
+  .fleet-tag.routine { background: rgba(245,166,35,0.15); color: var(--amber); }
+
+  .fleet-input, .fleet-select {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 6px;
+    padding: 8px 10px; font-size: 13px; font-family: 'Inter', sans-serif; width: 100%;
+  }
+  .fleet-input:focus, .fleet-select:focus { outline: 2px solid var(--amber); outline-offset: 1px; }
+  .fleet-label {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted);
+    margin-bottom: 5px; display: block; font-weight: 600;
+  }
+  .fleet-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .fleet-table th {
+    text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.03em; padding: 8px 10px; border-bottom: 1px solid var(--border);
+  }
+  .fleet-table td { padding: 10px 10px; border-bottom: 1px solid var(--border); }
+  .fleet-table tr:last-child td { border-bottom: none; }
+  .fleet-modal-backdrop {
+    position: fixed; inset: 0; background: rgba(10,13,17,0.6);
+    display: flex; align-items: center; justify-content: center; z-index: 50;
+  }
+  .fleet-modal { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 22px; width: 380px; max-width: 90vw; }
+  .fleet-milepost { display: flex; align-items: center; gap: 10px; }
+  .fleet-scroll::-webkit-scrollbar { width: 8px; }
+  .fleet-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
+
+  @media (max-width: 760px) {
+    .fleet-root { flex-direction: column; }
+    .fleet-sidebar { width: 100%; flex-direction: row; overflow-x: auto; padding: 10px; border-right: none; border-bottom: 1px solid var(--border); }
+    .fleet-brand { display: none; }
+    .fleet-nav-btn { border-left: none; border-bottom: 3px solid transparent; white-space: nowrap; }
+    .fleet-nav-btn.active { border-left-color: transparent; border-bottom-color: var(--amber); }
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useMemo } = React;
+
+// ---------- Icons (inline SVG, lucide-style) ----------
+function Icon({ name, size = 16, color = "currentColor", style }) {
+  const props = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: color, strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", style };
+  const paths = {
+    Fuel: <>{<path d="M3 22h12"/>}<path d="M4 9h10V4a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1z"/><path d="M4 22V9"/><path d="M14 13h2a2 2 0 0 1 2 2v2a1 1 0 0 0 1 1 1 1 0 0 0 1-1V9.5a1 1 0 0 0-.3-.7L18 7"/><circle cx="16.5" cy="8.5" r="1"/></>,
+    Wrench: <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/>,
+    Truck: <>{<path d="M14 18V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h1"/>}<path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62L18.3 8.38A1 1 0 0 0 17.52 8H14"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></>,
+    UserRound: <><circle cx="12" cy="8" r="4"/><path d="M6 21v-1a6 6 0 0 1 12 0v1"/></>,
+    LayoutDashboard: <><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></>,
+    Plus: <><path d="M12 5v14"/><path d="M5 12h14"/></>,
+    X: <><path d="M18 6 6 18"/><path d="m6 6 12 12"/></>,
+    AlertTriangle: <><path d="m10.29 3.86-8.18 14.14A1.5 1.5 0 0 0 3.4 20.5h17.2a1.5 1.5 0 0 0 1.3-2.5L13.71 3.86a1.5 1.5 0 0 0-2.6 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></>,
+    CheckCircle2: <><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></>,
+    Clock: <><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></>,
+    ChevronRight: <path d="m9 18 6-6-6-6"/>,
+    MapPin: <><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></>,
+    Gauge: <><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></>,
+    Phone: <path d="M13.8 15.8 11 13a16 16 0 0 1-3-3L5.2 7.2a2 2 0 0 1 .3-2.7l1.2-1a1 1 0 0 1 1.5.2l1.7 2.5a1 1 0 0 1-.1 1.3l-1 1a12 12 0 0 0 4.9 4.9l1-1a1 1 0 0 1 1.3-.1l2.5 1.7a1 1 0 0 1 .2 1.5l-1 1.2a2 2 0 0 1-2.7.3z"/>,
+    BadgeCheck: <><path d="M3.8 12a2.3 2.3 0 0 1 1-1.9 2.3 2.3 0 0 1 .8-2.1 2.3 2.3 0 0 1 2.1-.8A2.3 2.3 0 0 1 9.6 6a2.3 2.3 0 0 1 2.4-1 2.3 2.3 0 0 1 1.9 1 2.3 2.3 0 0 1 2.1.8A2.3 2.3 0 0 1 16.8 9a2.3 2.3 0 0 1 1 1.9 2.3 2.3 0 0 1-1 2.1 2.3 2.3 0 0 1-.8 2.1 2.3 2.3 0 0 1-2.1.8 2.3 2.3 0 0 1-1.9 1 2.3 2.3 0 0 1-2.1-.8 2.3 2.3 0 0 1-2.1-.8 2.3 2.3 0 0 1-.8-2.1 2.3 2.3 0 0 1-1-2.1z"/><path d="m9 12 2 2 4-4"/></>,
+    ArrowRightLeft: <><path d="m16 3 4 4-4 4"/><path d="M4 7h16"/><path d="m8 21-4-4 4-4"/><path d="M20 17H4"/></>,
+    TrendingUp: <><path d="M23 6 13.5 15.5l-5-5L1 18"/><path d="M17 6h6v6"/></>,
+    Calendar: <><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></>,
+  };
+  return <svg {...props}>{paths[name] || null}</svg>;
+}
+
+// ---------- Seed data ----------
+const initialVehicles = [
+  { id: "v1", name: "Unit 04", plate: "TRK-0412", type: "Box Truck", odometer: 58210, status: "active", driverId: "d1", fuelType: "Diesel", tankSize: 40 },
+  { id: "v2", name: "Unit 07", plate: "VAN-0771", type: "Cargo Van", odometer: 31940, status: "active", driverId: "d2", fuelType: "Unleaded", tankSize: 24 },
+  { id: "v3", name: "Unit 11", plate: "TRK-1103", type: "Flatbed", odometer: 87650, status: "shop", driverId: null, fuelType: "Diesel", tankSize: 50 },
+  { id: "v4", name: "Unit 02", plate: "VAN-0223", type: "Cargo Van", odometer: 12480, status: "active", driverId: "d3", fuelType: "Unleaded", tankSize: 24 },
+  { id: "v5", name: "Unit 09", plate: "TRK-0951", type: "Box Truck", odometer: 64300, status: "idle", driverId: null, fuelType: "Diesel", tankSize: 40 },
+];
+
+const initialDrivers = [
+  { id: "d1", name: "Marcus Ojo", license: "CDL-A", phone: "(555) 214-8830", status: "on-duty" },
+  { id: "d2", name: "Priya Shah", license: "CDL-B", phone: "(555) 902-1147", status: "on-duty" },
+  { id: "d3", name: "Elena Ruiz", license: "Reg.", phone: "(555) 448-2290", status: "on-duty" },
+  { id: "d4", name: "Sam Cole", license: "CDL-A", phone: "(555) 771-3305", status: "off-duty" },
+];
+
+const initialFuelLogs = [
+  { id: "f1", vehicleId: "v1", date: "2026-06-18", gallons: 32.1, cost: 128.40, odometer: 57610 },
+  { id: "f2", vehicleId: "v1", date: "2026-06-25", gallons: 30.8, cost: 123.20, odometer: 58210 },
+  { id: "f3", vehicleId: "v2", date: "2026-06-20", gallons: 15.2, cost: 53.20, odometer: 31500 },
+  { id: "f4", vehicleId: "v2", date: "2026-06-28", gallons: 14.9, cost: 52.15, odometer: 31940 },
+  { id: "f5", vehicleId: "v3", date: "2026-06-15", gallons: 38.4, cost: 153.60, odometer: 87020 },
+  { id: "f6", vehicleId: "v4", date: "2026-06-27", gallons: 13.6, cost: 47.60, odometer: 12480 },
+  { id: "f7", vehicleId: "v5", date: "2026-06-12", gallons: 29.0, cost: 116.00, odometer: 63700 },
+];
+
+const initialMaintenance = [
+  { id: "m1", vehicleId: "v1", task: "Oil & filter change", dueDate: "2026-07-10", dueMileage: 60000, priority: "routine", status: "upcoming" },
+  { id: "m2", vehicleId: "v3", task: "Brake pad replacement", dueDate: "2026-07-02", dueMileage: 87500, priority: "critical", status: "overdue" },
+  { id: "m3", vehicleId: "v2", task: "Tire rotation", dueDate: "2026-07-20", dueMileage: 33000, priority: "routine", status: "upcoming" },
+  { id: "m4", vehicleId: "v5", task: "Transmission inspection", dueDate: "2026-06-30", dueMileage: 65000, priority: "high", status: "overdue" },
+  { id: "m5", vehicleId: "v4", task: "State inspection", dueDate: "2026-08-01", dueMileage: 15000, priority: "routine", status: "upcoming" },
+  { id: "m6", vehicleId: "v1", task: "Coolant flush", dueDate: "2026-06-05", dueMileage: 57000, priority: "routine", status: "done" },
+];
+
+function fmtMoney(n) { return `$${n.toFixed(2)}`; }
+function fmtMiles(n) { return `${n.toLocaleString()} mi`; }
+function daysUntil(dateStr) {
+  const diff = (new Date(dateStr) - new Date("2026-07-03")) / (1000 * 60 * 60 * 24);
+  return Math.round(diff);
+}
+
+// ---------- Simple inline SVG line chart (recharts replacement) ----------
+function MiniLineChart({ data, xKey, yKey, height = 180 }) {
+  const width = 100; // percent-based via viewBox, scaled by container
+  const padding = { top: 10, right: 10, bottom: 22, left: 34 };
+  const w = 600, h = height;
+  const values = data.map(d => d[yKey]);
+  const maxY = Math.max(...values, 1) * 1.15;
+  const minY = 0;
+  const plotW = w - padding.left - padding.right;
+  const plotH = h - padding.top - padding.bottom;
+
+  const points = data.map((d, i) => {
+    const x = padding.left + (data.length > 1 ? (i / (data.length - 1)) * plotW : plotW / 2);
+    const y = padding.top + plotH - ((d[yKey] - minY) / (maxY - minY)) * plotH;
+    return { x, y, label: d[xKey], value: d[yKey] };
+  });
+
+  const pathD = points.map((p, i) => (i === 0 ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`)).join(" ");
+  const gridLines = [0, 0.25, 0.5, 0.75, 1];
+
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} style={{ overflow: "visible" }}>
+      {gridLines.map((g, i) => {
+        const y = padding.top + plotH * g;
+        return <line key={i} x1={padding.left} x2={w - padding.right} y1={y} y2={y} stroke="#2E3946" strokeDasharray="3 3" />;
+      })}
+      <path d={pathD} fill="none" stroke="#F5A623" strokeWidth="2.5" />
+      {points.map((p, i) => (
+        <g key={i}>
+          <circle cx={p.x} cy={p.y} r="3.5" fill="#F5A623" />
+          {(i % Math.ceil(points.length / 8 || 1) === 0) && (
+            <text x={p.x} y={h - 4} fontSize="10" fill="#8C99A8" textAnchor="middle" fontFamily="IBM Plex Mono, monospace">{p.label}</text>
+          )}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+// ---------- Reusable bits ----------
+function Tag({ children, kind }) {
+  return <span className={`fleet-tag ${kind}`}>{children}</span>;
+}
+
+function StatCard({ icon, label, value, accent }) {
+  return (
+    <div className="fleet-card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--muted)" }}>
+        <Icon name={icon} size={15} color={accent || "var(--amber)"} />
+        <span style={{ fontSize: 11.5, textTransform: "uppercase", letterSpacing: "0.04em", fontWeight: 600 }}>{label}</span>
+      </div>
+      <div className="fleet-display" style={{ fontSize: 26, fontWeight: 600 }}>{value}</div>
+    </div>
+  );
+}
+
+// ---------- Dashboard ----------
+function Dashboard({ vehicles, drivers, fuelLogs, maintenance, setView }) {
+  const activeCount = vehicles.filter(v => v.status === "active").length;
+  const overdueCount = maintenance.filter(m => m.status === "overdue").length;
+  const monthFuelSpend = fuelLogs.reduce((s, f) => s + f.cost, 0);
+  const unassigned = vehicles.filter(v => !v.driverId).length;
+
+  return (
+    <>
+      <h1 className="fleet-page-title fleet-display">Dispatch Overview</h1>
+      <p className="fleet-page-sub">Friday, July 3 2026 &middot; {vehicles.length} vehicles on the roster</p>
+
+      <div className="fleet-grid" style={{ gridTemplateColumns: "repeat(4, 1fr)", marginBottom: 22 }}>
+        <StatCard icon="Truck" label="Active vehicles" value={`${activeCount}/${vehicles.length}`} />
+        <StatCard icon="AlertTriangle" label="Overdue service" value={overdueCount} accent="var(--red)" />
+        <StatCard icon="Fuel" label="Fuel spend (30d)" value={fmtMoney(monthFuelSpend)} />
+        <StatCard icon="UserRound" label="Unassigned units" value={unassigned} />
+      </div>
+
+      <div className="fleet-grid" style={{ gridTemplateColumns: "1.3fr 1fr" }}>
+        <div className="fleet-card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <span className="fleet-display" style={{ fontWeight: 600, fontSize: 14 }}>Fleet Status</span>
+            <button className="fleet-btn secondary" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => setView("assignment")}>
+              Manage <Icon name="ChevronRight" size={13} />
+            </button>
+          </div>
+          <div className="fleet-route" style={{ marginBottom: 12 }} />
+          {vehicles.map(v => {
+            const driver = drivers.find(d => d.id === v.driverId);
+            return (
+              <div key={v.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
+                <div className="fleet-milepost">
+                  <Icon name="Truck" size={15} color="var(--muted)" />
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>{v.name} <span className="fleet-mono" style={{ color: "var(--muted)", fontWeight: 400 }}>({v.plate})</span></div>
+                    <div style={{ fontSize: 12, color: "var(--muted)" }}>{driver ? driver.name : "No driver assigned"}</div>
+                  </div>
+                </div>
+                <Tag kind={v.status}>{v.status}</Tag>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="fleet-card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <span className="fleet-display" style={{ fontWeight: 600, fontSize: 14 }}>Upcoming Mile Markers</span>
+            <button className="fleet-btn secondary" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => setView("maintenance")}>
+              View all <Icon name="ChevronRight" size={13} />
+            </button>
+          </div>
+          <div className="fleet-route" style={{ marginBottom: 12 }} />
+          {maintenance
+            .filter(m => m.status !== "done")
+            .sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate))
+            .slice(0, 5)
+            .map(m => {
+              const v = vehicles.find(vv => vv.id === m.vehicleId);
+              const d = daysUntil(m.dueDate);
+              return (
+                <div key={m.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>{m.task}</div>
+                    <div style={{ fontSize: 12, color: "var(--muted)" }}>{v?.name} &middot; {d < 0 ? `${Math.abs(d)}d overdue` : `in ${d}d`}</div>
+                  </div>
+                  <Tag kind={m.status}>{m.status}</Tag>
+                </div>
+              );
+            })}
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ---------- Fuel Tracking ----------
+function FuelTracking({ vehicles, fuelLogs, setFuelLogs }) {
+  const [showForm, setShowForm] = useState(false);
+  const [filterVehicle, setFilterVehicle] = useState("all");
+  const [form, setForm] = useState({ vehicleId: vehicles[0]?.id || "", date: "2026-07-03", gallons: "", cost: "", odometer: "" });
+
+  const logs = useMemo(() => {
+    const sorted = [...fuelLogs].sort((a, b) => new Date(b.date) - new Date(a.date));
+    return filterVehicle === "all" ? sorted : sorted.filter(f => f.vehicleId === filterVehicle);
+  }, [fuelLogs, filterVehicle]);
+
+  const totalSpend = logs.reduce((s, f) => s + f.cost, 0);
+  const totalGallons = logs.reduce((s, f) => s + f.gallons, 0);
+
+  const mpgByVehicle = useMemo(() => {
+    const out = {};
+    vehicles.forEach(v => {
+      const vLogs = fuelLogs.filter(f => f.vehicleId === v.id).sort((a, b) => new Date(a.date) - new Date(b.date));
+      if (vLogs.length >= 2) {
+        const first = vLogs[0], last = vLogs[vLogs.length - 1];
+        const miles = last.odometer - first.odometer;
+        const gallonsUsed = vLogs.slice(1).reduce((s, f) => s + f.gallons, 0);
+        out[v.id] = gallonsUsed > 0 ? (miles / gallonsUsed).toFixed(1) : "--";
+      } else {
+        out[v.id] = "--";
+      }
+    });
+    return out;
+  }, [fuelLogs, vehicles]);
+
+  const chartData = useMemo(() => {
+    const byDate = {};
+    fuelLogs.forEach(f => { byDate[f.date] = (byDate[f.date] || 0) + f.cost; });
+    return Object.entries(byDate).sort(([a], [b]) => new Date(a) - new Date(b)).map(([date, cost]) => ({
+      date: date.slice(5), cost: Math.round(cost * 100) / 100
+    }));
+  }, [fuelLogs]);
+
+  function submitLog(e) {
+    e.preventDefault();
+    if (!form.vehicleId || !form.gallons || !form.cost || !form.odometer) return;
+    setFuelLogs(prev => [...prev, {
+      id: "f" + Date.now(), vehicleId: form.vehicleId, date: form.date,
+      gallons: parseFloat(form.gallons), cost: parseFloat(form.cost), odometer: parseInt(form.odometer, 10),
+    }]);
+    setShowForm(false);
+    setForm({ vehicleId: vehicles[0]?.id || "", date: "2026-07-03", gallons: "", cost: "", odometer: "" });
+  }
+
+  return (
+    <>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+        <div>
+          <h1 className="fleet-page-title fleet-display">Fuel Tracking</h1>
+          <p className="fleet-page-sub">Log fill-ups and monitor consumption across the fleet</p>
+        </div>
+        <button className="fleet-btn" onClick={() => setShowForm(true)}><Icon name="Plus" size={15} /> Log fuel</button>
+      </div>
+
+      <div className="fleet-grid" style={{ gridTemplateColumns: "repeat(3, 1fr)", marginBottom: 20 }}>
+        <StatCard icon="Fuel" label="Total spend" value={fmtMoney(totalSpend)} />
+        <StatCard icon="TrendingUp" label="Gallons logged" value={totalGallons.toFixed(1)} />
+        <StatCard icon="Gauge" label="Fleet avg MPG" value={
+          (() => {
+            const vals = Object.values(mpgByVehicle).filter(v => v !== "--").map(Number);
+            return vals.length ? (vals.reduce((s, v) => s + v, 0) / vals.length).toFixed(1) : "--";
+          })()
+        } />
+      </div>
+
+      <div className="fleet-card" style={{ marginBottom: 20 }}>
+        <span className="fleet-display" style={{ fontWeight: 600, fontSize: 14 }}>Fuel spend by day</span>
+        <div style={{ marginTop: 10 }}>
+          <MiniLineChart data={chartData} xKey="date" yKey="cost" height={180} />
+        </div>
+      </div>
+
+      <div className="fleet-card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+          <span className="fleet-display" style={{ fontWeight: 600, fontSize: 14 }}>Fill-up log</span>
+          <select className="fleet-select" style={{ width: 180 }} value={filterVehicle} onChange={e => setFilterVehicle(e.target.value)}>
+            <option value="all">All vehicles</option>
+            {vehicles.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </select>
+        </div>
+        <table className="fleet-table">
+          <thead>
+            <tr><th>Date</th><th>Vehicle</th><th>Gallons</th><th>Cost</th><th>Odometer</th><th>Avg MPG</th></tr>
+          </thead>
+          <tbody>
+            {logs.map(f => {
+              const v = vehicles.find(vv => vv.id === f.vehicleId);
+              return (
+                <tr key={f.id}>
+                  <td className="fleet-mono">{f.date}</td>
+                  <td>{v?.name}</td>
+                  <td className="fleet-mono">{f.gallons.toFixed(1)} gal</td>
+                  <td className="fleet-mono">{fmtMoney(f.cost)}</td>
+                  <td className="fleet-mono">{fmtMiles(f.odometer)}</td>
+                  <td className="fleet-mono">{mpgByVehicle[f.vehicleId]}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {showForm && (
+        <div className="fleet-modal-backdrop" onClick={() => setShowForm(false)}>
+          <form className="fleet-modal" onClick={e => e.stopPropagation()} onSubmit={submitLog}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
+              <span className="fleet-display" style={{ fontWeight: 600, fontSize: 15 }}>Log a fill-up</span>
+              <span style={{ cursor: "pointer", color: "var(--muted)" }} onClick={() => setShowForm(false)}><Icon name="X" size={18} /></span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div>
+                <label className="fleet-label">Vehicle</label>
+                <select className="fleet-select" value={form.vehicleId} onChange={e => setForm({ ...form, vehicleId: e.target.value })}>
+                  {vehicles.map(v => <option key={v.id} value={v.id}>{v.name} ({v.plate})</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="fleet-label">Date</label>
+                <input className="fleet-input" type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} />
+              </div>
+              <div style={{ display: "flex", gap: 10 }}>
+                <div style={{ flex: 1 }}>
+                  <label className="fleet-label">Gallons</label>
+                  <input className="fleet-input" type="number" step="0.1" placeholder="28.5" value={form.gallons} onChange={e => setForm({ ...form, gallons: e.target.value })} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label className="fleet-label">Cost ($)</label>
+                  <input className="fleet-input" type="number" step="0.01" placeholder="112.40" value={form.cost} onChange={e => setForm({ ...form, cost: e.target.value })} />
+                </div>
+              </div>
+              <div>
+                <label className="fleet-label">Odometer (mi)</label>
+                <input className="fleet-input" type="number" placeholder="58210" value={form.odometer} onChange={e => setForm({ ...form, odometer: e.target.value })} />
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 18 }}>
+              <button type="submit" className="fleet-btn" style={{ flex: 1, justifyContent: "center" }}>Save entry</button>
+              <button type="button" className="fleet-btn secondary" onClick={() => setShowForm(false)}>Cancel</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------- Maintenance Scheduling ----------
+function Maintenance({ vehicles, maintenance, setMaintenance }) {
+  const [showForm, setShowForm] = useState(false);
+  const [filter, setFilter] = useState("all");
+  const [form, setForm] = useState({ vehicleId: vehicles[0]?.id || "", task: "", dueDate: "2026-07-15", dueMileage: "", priority: "routine" });
+
+  const filtered = useMemo(() => {
+    const sorted = [...maintenance].sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate));
+    return filter === "all" ? sorted : sorted.filter(m => m.status === filter);
+  }, [maintenance, filter]);
+
+  function addTask(e) {
+    e.preventDefault();
+    if (!form.task || !form.vehicleId) return;
+    setMaintenance(prev => [...prev, {
+      id: "m" + Date.now(), vehicleId: form.vehicleId, task: form.task, dueDate: form.dueDate,
+      dueMileage: parseInt(form.dueMileage || 0, 10), priority: form.priority,
+      status: daysUntil(form.dueDate) < 0 ? "overdue" : "upcoming",
+    }]);
+    setShowForm(false);
+    setForm({ vehicleId: vehicles[0]?.id || "", task: "", dueDate: "2026-07-15", dueMileage: "", priority: "routine" });
+  }
+
+  function markDone(id) {
+    setMaintenance(prev => prev.map(m => m.id === id ? { ...m, status: "done" } : m));
+  }
+
+  const counts = {
+    overdue: maintenance.filter(m => m.status === "overdue").length,
+    upcoming: maintenance.filter(m => m.status === "upcoming").length,
+    done: maintenance.filter(m => m.status === "done").length,
+  };
+
+  return (
+    <>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+        <div>
+          <h1 className="fleet-page-title fleet-display">Maintenance Schedule</h1>
+          <p className="fleet-page-sub">Track service due by date or mileage, mile marker by mile marker</p>
+        </div>
+        <button className="fleet-btn" onClick={() => setShowForm(true)}><Icon name="Plus" size={15} /> Schedule task</button>
+      </div>
+
+      <div style={{ display: "flex", gap: 8, marginBottom: 18, flexWrap: "wrap" }}>
+        {["all", "overdue", "upcoming", "done"].map(f => (
+          <button key={f} className="fleet-btn secondary" style={{
+            fontSize: 12, padding: "6px 12px",
+            borderColor: filter === f ? "var(--amber)" : "var(--border)",
+            color: filter === f ? "var(--amber)" : "var(--text)"
+          }} onClick={() => setFilter(f)}>
+            {f === "all" ? "All" : f.charAt(0).toUpperCase() + f.slice(1)}{f !== "all" ? ` (${counts[f]})` : ""}
+          </button>
+        ))}
+      </div>
+
+      <div className="fleet-grid" style={{ gap: 12 }}>
+        {filtered.map(m => {
+          const v = vehicles.find(vv => vv.id === m.vehicleId);
+          const d = daysUntil(m.dueDate);
+          return (
+            <div key={m.id} className="fleet-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                <div style={{
+                  width: 36, height: 36, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center",
+                  background: m.status === "overdue" ? "rgba(240,85,74,0.12)" : m.status === "done" ? "rgba(45,217,192,0.12)" : "rgba(245,166,35,0.12)"
+                }}>
+                  {m.status === "done" ? <Icon name="CheckCircle2" size={17} color="var(--teal)" /> : m.status === "overdue" ? <Icon name="AlertTriangle" size={17} color="var(--red)" /> : <Icon name="Clock" size={17} color="var(--amber)" />}
+                </div>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{m.task}</div>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                    {v?.name} ({v?.plate}) &middot; due {m.dueDate} &middot; {fmtMiles(m.dueMileage)}
+                    {m.status !== "done" && <> &middot; {d < 0 ? `${Math.abs(d)}d overdue` : `in ${d}d`}</>}
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <Tag kind={m.priority}>{m.priority}</Tag>
+                <Tag kind={m.status}>{m.status}</Tag>
+                {m.status !== "done" && (
+                  <button className="fleet-btn secondary" style={{ fontSize: 12, padding: "5px 10px" }} onClick={() => markDone(m.id)}>Mark done</button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {filtered.length === 0 && <div className="fleet-card" style={{ color: "var(--muted)", textAlign: "center" }}>No tasks in this view.</div>}
+      </div>
+
+      {showForm && (
+        <div className="fleet-modal-backdrop" onClick={() => setShowForm(false)}>
+          <form className="fleet-modal" onClick={e => e.stopPropagation()} onSubmit={addTask}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
+              <span className="fleet-display" style={{ fontWeight: 600, fontSize: 15 }}>Schedule maintenance</span>
+              <span style={{ cursor: "pointer", color: "var(--muted)" }} onClick={() => setShowForm(false)}><Icon name="X" size={18} /></span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div>
+                <label className="fleet-label">Vehicle</label>
+                <select className="fleet-select" value={form.vehicleId} onChange={e => setForm({ ...form, vehicleId: e.target.value })}>
+                  {vehicles.map(v => <option key={v.id} value={v.id}>{v.name} ({v.plate})</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="fleet-label">Task</label>
+                <input className="fleet-input" placeholder="e.g. Oil & filter change" value={form.task} onChange={e => setForm({ ...form, task: e.target.value })} />
+              </div>
+              <div style={{ display: "flex", gap: 10 }}>
+                <div style={{ flex: 1 }}>
+                  <label className="fleet-label">Due date</label>
+                  <input className="fleet-input" type="date" value={form.dueDate} onChange={e => setForm({ ...form, dueDate: e.target.value })} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label className="fleet-label">Due mileage</label>
+                  <input className="fleet-input" type="number" placeholder="60000" value={form.dueMileage} onChange={e => setForm({ ...form, dueMileage: e.target.value })} />
+                </div>
+              </div>
+              <div>
+                <label className="fleet-label">Priority</label>
+                <select className="fleet-select" value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })}>
+                  <option value="routine">Routine</option>
+                  <option value="high">High</option>
+                  <option value="critical">Critical</option>
+                </select>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 18 }}>
+              <button type="submit" className="fleet-btn" style={{ flex: 1, justifyContent: "center" }}>Schedule</button>
+              <button type="button" className="fleet-btn secondary" onClick={() => setShowForm(false)}>Cancel</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------- Vehicle Assignment ----------
+function Assignment({ vehicles, setVehicles, drivers }) {
+  const [reassignFor, setReassignFor] = useState(null);
+
+  function assign(vehicleId, driverId) {
+    setVehicles(prev => prev.map(v => {
+      if (v.id === vehicleId) return { ...v, driverId: driverId || null, status: driverId ? "active" : "idle" };
+      if (driverId && v.driverId === driverId && v.id !== vehicleId) return { ...v, driverId: null, status: "idle" };
+      return v;
+    }));
+    setReassignFor(null);
+  }
+
+  const availableDrivers = (currentVehicleId) => {
+    const assignedIds = vehicles.filter(v => v.id !== currentVehicleId).map(v => v.driverId).filter(Boolean);
+    return drivers.filter(d => !assignedIds.includes(d.id));
+  };
+
+  return (
+    <>
+      <h1 className="fleet-page-title fleet-display">Vehicle Assignment</h1>
+      <p className="fleet-page-sub">Match drivers to units and keep the roster current</p>
+
+      <div className="fleet-grid" style={{ gridTemplateColumns: "repeat(2, 1fr)" }}>
+        {vehicles.map(v => {
+          const driver = drivers.find(d => d.id === v.driverId);
+          return (
+            <div key={v.id} className="fleet-card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 15 }}>{v.name}</div>
+                  <div className="fleet-mono" style={{ fontSize: 12, color: "var(--muted)" }}>{v.plate} &middot; {v.type}</div>
+                </div>
+                <Tag kind={v.status}>{v.status}</Tag>
+              </div>
+              <div className="fleet-route" style={{ margin: "12px 0" }} />
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{
+                    width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
+                    background: driver ? "rgba(245,166,35,0.15)" : "var(--panel-alt)"
+                  }}>
+                    <Icon name="UserRound" size={15} color={driver ? "var(--amber)" : "var(--muted)"} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>{driver ? driver.name : "Unassigned"}</div>
+                    <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{driver ? driver.license : "No driver on this unit"}</div>
+                  </div>
+                </div>
+                <button className="fleet-btn secondary" style={{ fontSize: 12, padding: "6px 10px" }} onClick={() => setReassignFor(v.id)}>
+                  <Icon name="ArrowRightLeft" size={13} /> Reassign
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {reassignFor && (
+        <div className="fleet-modal-backdrop" onClick={() => setReassignFor(null)}>
+          <div className="fleet-modal" onClick={e => e.stopPropagation()}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
+              <span className="fleet-display" style={{ fontWeight: 600, fontSize: 15 }}>
+                Assign driver &mdash; {vehicles.find(v => v.id === reassignFor)?.name}
+              </span>
+              <span style={{ cursor: "pointer", color: "var(--muted)" }} onClick={() => setReassignFor(null)}><Icon name="X" size={18} /></span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 260, overflowY: "auto" }}>
+              <button className="fleet-btn secondary" style={{ justifyContent: "flex-start" }} onClick={() => assign(reassignFor, null)}>
+                Unassign (leave idle)
+              </button>
+              {availableDrivers(reassignFor).map(d => (
+                <button key={d.id} className="fleet-btn secondary" style={{ justifyContent: "flex-start" }} onClick={() => assign(reassignFor, d.id)}>
+                  <Icon name="UserRound" size={14} /> {d.name} <span style={{ color: "var(--muted)", marginLeft: "auto" }}>{d.license}</span>
+                </button>
+              ))}
+              {availableDrivers(reassignFor).length === 0 && (
+                <div style={{ color: "var(--muted)", fontSize: 13, padding: "8px 4px" }}>All other drivers are already on a unit.</div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------- Driver Portal ----------
+function DriverPortal({ vehicles, drivers, fuelLogs, maintenance, setFuelLogs }) {
+  const [activeDriverId, setActiveDriverId] = useState(drivers[0]?.id);
+  const [quickForm, setQuickForm] = useState({ gallons: "", cost: "", odometer: "" });
+  const driver = drivers.find(d => d.id === activeDriverId);
+  const vehicle = vehicles.find(v => v.driverId === activeDriverId);
+  const myLogs = fuelLogs.filter(f => vehicle && f.vehicleId === vehicle.id).sort((a, b) => new Date(b.date) - new Date(a.date));
+  const myTasks = maintenance.filter(m => vehicle && m.vehicleId === vehicle.id && m.status !== "done").sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate));
+
+  function logFuel(e) {
+    e.preventDefault();
+    if (!vehicle || !quickForm.gallons || !quickForm.cost || !quickForm.odometer) return;
+    setFuelLogs(prev => [...prev, {
+      id: "f" + Date.now(), vehicleId: vehicle.id, date: "2026-07-03",
+      gallons: parseFloat(quickForm.gallons), cost: parseFloat(quickForm.cost), odometer: parseInt(quickForm.odometer, 10),
+    }]);
+    setQuickForm({ gallons: "", cost: "", odometer: "" });
+  }
+
+  return (
+    <>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
+        <div>
+          <h1 className="fleet-page-title fleet-display">Driver Portal</h1>
+          <p className="fleet-page-sub">Self-service view for logging fuel and checking assigned unit status</p>
+        </div>
+        <select className="fleet-select" style={{ width: 200 }} value={activeDriverId} onChange={e => setActiveDriverId(e.target.value)}>
+          {drivers.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select>
+      </div>
+
+      <div className="fleet-card" style={{ marginBottom: 18, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{ width: 42, height: 42, borderRadius: "50%", background: "rgba(245,166,35,0.15)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <Icon name="UserRound" size={20} color="var(--amber)" />
+          </div>
+          <div>
+            <div style={{ fontWeight: 600, fontSize: 15 }}>{driver?.name}</div>
+            <div style={{ fontSize: 12, color: "var(--muted)", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+              <span style={{ display: "flex", alignItems: "center", gap: 4 }}><Icon name="BadgeCheck" size={12} /> {driver?.license}</span>
+              <span style={{ display: "flex", alignItems: "center", gap: 4 }}><Icon name="Phone" size={12} /> {driver?.phone}</span>
+            </div>
+          </div>
+        </div>
+        <Tag kind={driver?.status === "on-duty" ? "on-duty" : "off-duty"}>{driver?.status}</Tag>
+      </div>
+
+      {!vehicle ? (
+        <div className="fleet-card" style={{ textAlign: "center", color: "var(--muted)" }}>
+          <Icon name="MapPin" size={20} style={{ marginBottom: 6 }} />
+          <div>No vehicle currently assigned to {driver?.name}.</div>
+        </div>
+      ) : (
+        <div className="fleet-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
+          <div className="fleet-card">
+            <span className="fleet-display" style={{ fontWeight: 600, fontSize: 14 }}>My unit</span>
+            <div className="fleet-route" style={{ margin: "10px 0" }} />
+            <div style={{ fontWeight: 600, fontSize: 16 }}>{vehicle.name}</div>
+            <div className="fleet-mono" style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10 }}>{vehicle.plate} &middot; {vehicle.type}</div>
+            <div style={{ display: "flex", gap: 16, fontSize: 13 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 4 }}><Icon name="Gauge" size={13} />{fmtMiles(vehicle.odometer)}</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 4 }}><Icon name="Fuel" size={13} />{vehicle.fuelType}</div>
+            </div>
+
+            <div style={{ marginTop: 18 }}>
+              <span className="fleet-label">Quick log fuel</span>
+              <form onSubmit={logFuel} style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 6 }}>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input className="fleet-input" type="number" step="0.1" placeholder="Gallons" value={quickForm.gallons} onChange={e => setQuickForm({ ...quickForm, gallons: e.target.value })} />
+                  <input className="fleet-input" type="number" step="0.01" placeholder="Cost $" value={quickForm.cost} onChange={e => setQuickForm({ ...quickForm, cost: e.target.value })} />
+                </div>
+                <input className="fleet-input" type="number" placeholder="Current odometer" value={quickForm.odometer} onChange={e => setQuickForm({ ...quickForm, odometer: e.target.value })} />
+                <button type="submit" className="fleet-btn" style={{ justifyContent: "center" }}><Icon name="Fuel" size={14} /> Submit fill-up</button>
+              </form>
+            </div>
+          </div>
+
+          <div className="fleet-card">
+            <span className="fleet-display" style={{ fontWeight: 600, fontSize: 14 }}>Upcoming service on my unit</span>
+            <div className="fleet-route" style={{ margin: "10px 0" }} />
+            {myTasks.length === 0 && <div style={{ color: "var(--muted)", fontSize: 13 }}>Nothing scheduled. Unit is clear.</div>}
+            {myTasks.map(m => (
+              <div key={m.id} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid var(--border)" }}>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>{m.task}</div>
+                  <div style={{ fontSize: 11.5, color: "var(--muted)" }}>due {m.dueDate}</div>
+                </div>
+                <Tag kind={m.status}>{m.status}</Tag>
+              </div>
+            ))}
+
+            <span className="fleet-label" style={{ marginTop: 16, display: "block" }}>Recent fuel logs</span>
+            {myLogs.slice(0, 4).map(f => (
+              <div key={f.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, padding: "5px 0" }}>
+                <span className="fleet-mono" style={{ color: "var(--muted)" }}>{f.date}</span>
+                <span>{f.gallons.toFixed(1)} gal &middot; {fmtMoney(f.cost)}</span>
+              </div>
+            ))}
+            {myLogs.length === 0 && <div style={{ color: "var(--muted)", fontSize: 13 }}>No fuel logged yet.</div>}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------- Root App ----------
+function FleetManagementSystem() {
+  const [view, setView] = useState("dashboard");
+  const [vehicles, setVehicles] = useState(initialVehicles);
+  const [drivers] = useState(initialDrivers);
+  const [fuelLogs, setFuelLogs] = useState(initialFuelLogs);
+  const [maintenance, setMaintenance] = useState(initialMaintenance);
+
+  const navItems = [
+    { id: "dashboard", label: "Overview", icon: "LayoutDashboard" },
+    { id: "fuel", label: "Fuel Tracking", icon: "Fuel" },
+    { id: "maintenance", label: "Maintenance", icon: "Wrench" },
+    { id: "assignment", label: "Assignment", icon: "Truck" },
+    { id: "driver", label: "Driver Portal", icon: "UserRound" },
+  ];
+
+  return (
+    <div className="fleet-root">
+      <aside className="fleet-sidebar">
+        <div className="fleet-brand">
+          <div className="fleet-brand-mark">
+            <Icon name="Truck" size={20} />
+            <span className="fleet-display" style={{ fontSize: 17, fontWeight: 700, color: "var(--text)" }}>Waypoint</span>
+          </div>
+          <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>Fleet Operations</div>
+        </div>
+        <nav style={{ display: "flex", flexDirection: "row" }}>
+          {navItems.map(item => (
+            <button
+              key={item.id}
+              className={`fleet-nav-btn ${view === item.id ? "active" : ""}`}
+              onClick={() => setView(item.id)}
+            >
+              <Icon name={item.icon} size={16} />
+              {item.label}
+            </button>
+          ))}
+        </nav>
+        <div style={{ marginTop: "auto", padding: "14px 20px 0 20px" }} className="fleet-sidebar-footer">
+          <div className="fleet-route" style={{ marginBottom: 12 }} />
+          <div style={{ fontSize: 11, color: "var(--muted)" }}>{vehicles.length} units &middot; {drivers.length} drivers</div>
+        </div>
+      </aside>
+      <main className="fleet-main fleet-scroll">
+        {view === "dashboard" && <Dashboard vehicles={vehicles} drivers={drivers} fuelLogs={fuelLogs} maintenance={maintenance} setView={setView} />}
+        {view === "fuel" && <FuelTracking vehicles={vehicles} fuelLogs={fuelLogs} setFuelLogs={setFuelLogs} />}
+        {view === "maintenance" && <Maintenance vehicles={vehicles} maintenance={maintenance} setMaintenance={setMaintenance} />}
+        {view === "assignment" && <Assignment vehicles={vehicles} setVehicles={setVehicles} drivers={drivers} />}
+        {view === "driver" && <DriverPortal vehicles={vehicles} drivers={drivers} fuelLogs={fuelLogs} maintenance={maintenance} setFuelLogs={setFuelLogs} />}
+      </main>
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<FleetManagementSystem />);
+</script>
+</body>
+</html>
